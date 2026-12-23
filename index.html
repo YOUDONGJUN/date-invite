@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>데이트 신청장</title>
+<meta name="description" content="봉투를 눌러 열어보세요.">
+<!-- 카톡 등에 링크를 붙였을 때 보이는 미리보기 문구 -->
+<meta property="og:title" content="편지가 한 통 도착했어요">
+<meta property="og:description" content="봉투를 눌러 열어보세요.">
+<meta property="og:type" content="website">
+<!-- 미리보기 그림은 전체 주소여야 보인다. 다른 곳에 올리면 이 주소도 바꿀 것 -->
+<meta property="og:image" content="https://youdongjun.github.io/date-invite/characters/preview.jpg">
+<link rel="icon" href="characters/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="xmas">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="pine" viewBox="0 0 100 150">
+    <rect x="44" y="128" width="12" height="22" fill="#6b4028"/>
+    <path d="M50 2L74 46H62L86 88H70L98 132H2L30 88H14L38 46H26z" fill="var(--tree)"/>
+    <path d="M50 2L74 46H62L86 88H70L98 132H50z" fill="#000" opacity=".16"/>
+  </symbol>
+  <symbol id="round" viewBox="0 0 100 150">
+    <rect x="45" y="90" width="10" height="60" fill="#8c4a3c"/>
+    <circle cx="50" cy="52" r="46" fill="var(--tree)"/>
+    <path d="M62 8a46 46 0 0 1-18 90a46 46 0 0 0 18-90z" fill="#000" opacity=".08"/>
+  </symbol>
+</svg>
+
+<!-- 배경 -->
+<svg id="scene" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <path d="M0 210Q180 110 400 190T820 170T1200 200V420H0z" fill="var(--far)"/>
+  <g class="pines">
+    <use href="#pine" x="90" y="120" width="80" height="120"/><use href="#pine" x="395" y="118" width="62" height="93"/>
+    <use href="#pine" x="745" y="96" width="70" height="105"/><use href="#pine" x="1040" y="110" width="74" height="111"/>
+  </g>
+  <g class="rounds">
+    <use href="#round" x="100" y="100" width="90" height="135"/><use href="#round" x="400" y="110" width="66" height="99"/>
+    <use href="#round" x="750" y="86" width="76" height="114"/><use href="#round" x="1040" y="100" width="84" height="126"/>
+  </g>
+  <path d="M0 290Q260 180 560 262T1200 236V420H0z" fill="var(--mid)"/>
+  <!-- 크리스마스트리 -->
+  <g class="xtree" transform="translate(150 70)">
+    <use href="#pine" width="180" height="270"/>
+    <path d="M90-16l6.500 13 14.500 2-10.500 10 2.500 14.500L90 17l-13 6.500L79.500 9 69-1l14.500-2z" fill="#ffd34d"/>
+    <g fill="#ff5a5a"><circle cx="78" cy="66" r="7"/><circle cx="116" cy="130" r="7"/><circle cx="54" cy="150" r="7"/><circle cx="92" cy="208" r="7"/><circle cx="146" cy="214" r="7"/></g>
+    <g fill="#ffd34d"><circle cx="104" cy="82" r="6"/><circle cx="80" cy="128" r="6"/><circle cx="122" cy="176" r="6"/><circle cx="42" cy="218" r="6"/></g>
+  </g>
+  <!-- 오두막 -->
+  <g class="cabin" transform="translate(880 150)">
+    <rect x="20" y="70" width="150" height="100" fill="#8a4b2f"/><rect x="110" y="70" width="60" height="100" fill="#000" opacity=".14"/>
+    <rect x="128" y="8" width="20" height="44" fill="#6b3823"/>
+    <path d="M0 78L95 4l95 74z" fill="#5c2f1e"/><path d="M-6 80Q-2 68 10 62L95-6l88 68q12 6 14 18q-16 8-30-6q-14 12-32 0q-16 10-36-2q-18 12-36 0q-16 12-34 2q-16 12-35 6z" fill="#fff"/>
+    <rect x="78" y="112" width="34" height="58" rx="3" fill="#4a2415"/>
+    <rect x="34" y="102" width="32" height="30" rx="3" fill="#ffd66b"/><path d="M50 102v30M34 117h32" stroke="#4a2415" stroke-width="3"/>
+    <rect x="124" y="102" width="32" height="30" rx="3" fill="#ffd66b"/><path d="M140 102v30M124 117h32" stroke="#4a2415" stroke-width="3"/>
+  </g>
+  <path d="M0 340Q320 260 680 326T1200 300V420H0z" fill="var(--near)"/>
+</svg>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<!-- 신청장 편지지 (만들기 미리보기와 받는 화면이 같이 씀) -->
+<template id="letter-tpl">
+  <article class="letter">
+    <div class="peek" aria-hidden="true"></div>
+    <div class="paper">
+      <div class="top"><p class="to">To. <span data-f="to"></span></p><span class="stamp" aria-hidden="true"><img data-f="stamp" alt=""></span></div>
+      <h2 data-f="ask"></h2>
+      <p class="msg" data-f="msg"></p>
+      <dl>
+        <div><dt>언제</dt><dd data-f="when"></dd></div>
+        <div data-row="place"><dt>어디서</dt><dd data-f="place"></dd></div>
+      </dl>
+      <div class="sign"><img data-f="sign" alt=""><p class="from">From. <span data-f="from"></span></p></div>
+    </div>
+  </article>
+</template>
+
+<!-- 1. 만드는 화면 -->
+<main id="maker" hidden>
+  <section class="side">
+    <h1>데이트 신청장 만들기</h1>
+    <div id="preview"></div>
+  </section>
+  <form id="form" autocomplete="off">
+    <div class="two">
+      <label>받는 사람<input id="to" maxlength="12" value="희수" placeholder="받는 사람 이름"></label>
+      <label>보내는 사람<input id="from" maxlength="12" value="동준" placeholder="보내는 사람 이름"></label>
+    </div>
+    <fieldset>
+      <legend>언제 만날까요?</legend>
+      <div id="chips"></div>
+      <div class="two">
+        <label>다른 날 고르기<input id="date" type="date" required></label>
+        <label>시간 (선택)<input id="time" type="time" value="18:00"></label>
+      </div>
+    </fieldset>
+    <label>장소 (선택)<input id="place" maxlength="30" placeholder="성수역 3번 출구"></label>
+    <label>하고 싶은 말<textarea id="msg" rows="3" maxlength="100">맛있는 거 먹고 같이 걷자.</textarea></label>
+    <button class="btn main" type="submit">링크 복사하기</button>
+    <p id="copied" role="status"></p>
+    <label class="linkbox">만들어진 링크<input id="link" readonly></label>
+    <a id="try" class="btn ghost" target="_blank" rel="noopener">받는 화면 미리보기</a>
+    <p id="local" class="note" hidden>지금은 내 컴퓨터에서 연 상태라, 이 링크는 다른 사람에게 열리지 않아요. 이 폴더를 인터넷에 올린 다음 그 주소에서 만든 링크를 보내주세요.</p>
+  </form>
+</main>
+
+<!-- 2. 받는 화면 -->
+<main id="invite" hidden>
+  <section id="sealed">
+    <h1><span id="env-to"></span>에게<br>편지가 왔어요</h1>
+    <button id="open" type="button" aria-label="편지 열기">
+      <svg viewBox="0 -120 340 350" aria-hidden="true">
+        <image class="hi" href="characters/pax.png" x="108" y="-84" width="124" height="112.500"/>
+        <rect y="0" width="340" height="226" rx="14" fill="var(--env2)"/>
+        <path class="flap-back" d="M14 0H326Q340 0 340 14L183 142q-13 10-26 0L0 14Q0 0 14 0z" fill="var(--env2)"/>
+        <g class="slip"><rect x="24" y="14" width="292" height="180" rx="6" fill="#fffdf8"/><path d="M54 50h150M54 76h220M54 102h190" stroke="#e7d9cf" stroke-width="7" stroke-linecap="round"/></g>
+        <path d="M0 14L170 138L340 14V212a14 14 0 0 1-14 14H14a14 14 0 0 1-14-14z" fill="var(--env)"/>
+        <path d="M6 222L170 104L334 222q-4 4-8 4H14q-4 0-8-4z" fill="#000" opacity=".08"/>
+        <g class="flap"><path d="M14 0H326Q340 0 340 14L183 142q-13 10-26 0L0 14Q0 0 14 0z" fill="var(--env)"/><path d="M0 14L157 142q13 10 26 0L340 14" fill="none" stroke="#000" stroke-opacity=".16" stroke-width="3"/></g>
+        <g class="seal"><circle cx="170" cy="124" r="33" fill="var(--seal)"/><circle cx="170" cy="124" r="27" fill="#fff"/><clipPath id="disc"><circle cx="170" cy="124" r="27"/></clipPath><g clip-path="url(#disc)"><image href="characters/pax-heart.png" x="141" y="102" width="58" height="54.300"/></g></g>
+      </svg>
+      <span>눌러서 열기</span>
+    </button>
+  </section>
+
+  <section id="opened" hidden>
+    <div id="letter"></div>
+    <div class="answer">
+      <button id="yes" class="btn main" type="button">예</button>
+      <span id="slot"><img src="characters/pax-heart.png" alt=""><button id="no" class="btn" type="button" aria-label="아니요"><i class="leg l1"></i><i class="leg l2"></i><b>아니요</b></button></span>
+    </div>
+  </section>
+</main>
+
+<!-- 3. 수락 화면 -->
+<main id="party" hidden>
+  <p id="dday"></p>
+  <h1 id="meet" tabindex="-1"></h1>
+  <img id="photo" alt="">
+  <div class="ticket"><strong id="t-when"></strong><span id="t-place"></span></div>
+  <button id="reply" class="btn main" type="button">답장 보내기</button>
+  <p id="replied" role="status"></p>
+  <p id="dodged"><img src="characters/pax.png" alt=""><span></span></p>
+</main>
+
+<!-- 링크가 잘려서 왔을 때 -->
+<main id="broken" hidden>
+  <h1>편지를 읽을 수 없어요</h1>
+  <p>링크가 중간에 잘린 것 같아요. 보낸 사람에게 링크를 다시 달라고 해주세요.</p>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
