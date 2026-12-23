@@ -129,6 +129,7 @@ legend { padding: 0; margin-bottom: 8px; font-size: 20px; }
 #copied { color: var(--main); text-align: center; }
 #copied:empty, #replied:empty, #t-place:empty { display: none; }
 #form #link { font-size: 16px; color: var(--soft); text-overflow: ellipsis; }
+.version { text-align: center; font-size: 13px; line-height: 1; color: var(--soft); }
 .note { padding: 12px 14px; border-radius: 12px; background: #fff2cf; color: #56400a; font-size: 15px; }
 
 /* ---------- 2. 받는 화면 ---------- */
