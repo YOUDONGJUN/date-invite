@@ -16,6 +16,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&display=swap">
 <link rel="stylesheet" href="style.css">
+<!-- 카톡 공유. 버전을 올리면 integrity 값도 함께 바꿔야 한다 -->
+<script defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js" integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous"></script>
 </head>
 <body data-theme="xmas">
 
@@ -102,7 +104,11 @@
     </fieldset>
     <label>장소 (선택)<input id="place" maxlength="30" placeholder="성수역 3번 출구"></label>
     <label>하고 싶은 말<textarea id="msg" rows="3" maxlength="100">맛있는 거 먹고 같이 걷자.</textarea></label>
-    <button class="btn main" type="submit">링크 복사하기</button>
+    <div class="send">
+      <button id="kakao" class="btn kakao" type="button">카톡으로 보내기</button>
+      <a id="sms" class="btn ghost" hidden>문자로 보내기</a>
+      <button class="btn ghost" type="submit">링크 복사하기</button>
+    </div>
     <p id="copied" role="status"></p>
     <label class="linkbox">만들어진 링크<input id="link" readonly></label>
     <a id="try" class="btn ghost" target="_blank" rel="noopener">받는 화면 미리보기</a>
@@ -144,7 +150,9 @@
   <h1 id="meet" tabindex="-1"></h1>
   <img id="photo" alt="">
   <div class="ticket"><strong id="t-when"></strong><span id="t-place"></span></div>
-  <button id="reply" class="btn main" type="button">답장 보내기</button>
+  <label class="answer-box">답장 한마디 (선택)<input id="answer" maxlength="80" autocomplete="off" placeholder="안 적으면 &quot;좋아&quot;라고 보내요"></label>
+  <button id="reply" class="btn kakao" type="button">카톡으로 답장하기</button>
+  <button id="reply-copy" type="button">답장 복사하기</button>
   <p id="replied" role="status"></p>
   <p id="dodged"><img src="characters/pax.png" alt=""><span></span></p>
 </main>
