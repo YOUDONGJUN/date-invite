@@ -95,7 +95,7 @@ function makeLetter(host) {
       f.sign.src = png(look.sign); f.stamp.src = jpg(look.photo);
       host.querySelector('.letter').classList.toggle('snowy', !!look.snow);
     }
-    snow.set(!!look.snow, w => [[w - 36, [23, 19], -1]], true);
+    snow.set(!!look.snow, w => [[w - 43, [31, 26], -1]], true);
     f.to.textContent = v.to || '너';
     f.ask.textContent = `${dayName(v.date)}에 나랑 데이트할래?`;
     f.msg.textContent = v.msg;
@@ -398,7 +398,7 @@ $('yes').addEventListener('click', () => {
   $('meet').textContent = `${dayName(v.date)}에 만나`;
   $('t-when').textContent = whenText(v); $('t-place').textContent = v.place;
   $('dodged').hidden = !n; $('dodged').querySelector('span').textContent = `참고로 "아니요"는 ${n}번 도망갔어요`;
-  show('party'); ticketSnow.set(!!look.snow, w => [[w > 380 ? 34 : 42, [24, 20], 1], [w - (w > 380 ? 34 : 42), [24, 20, 17.5], -1]]);
+  show('party'); ticketSnow.set(!!look.snow, w => [[50, [31, 26], 1], [w - 50, [31, 26, 22], -1]]);
   $('party').querySelector('h1').focus({ preventScroll: true });
   const W = innerWidth, H = innerHeight;
   fx.burst(W / 2, H * .5, 110, 900);

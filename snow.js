@@ -1,17 +1,21 @@
 'use strict';
 /* 편지 위에 쌓인 눈
-   끌면 눈덩이가 되어 커지고, 쌓으면 팍스를 닮은 눈사람이 된다. 네 개째에는 무너진다.
+   끌면 눈덩이가 되어 커지고, 쌓으면 팍스를 닮은 눈사람이 된다. 네 개째에는 무너진다. 눈사람을 톡 누르면 표정이 바뀐다.
    Snow.make(요소)를 부르면 그 요소의 윗변에 눈이 쌓인다. 좌표는 요소의 왼쪽 위가 (0, 0)이고 위쪽이 음수다. */
 window.Snow = (() => {
-const BIG = 23;        // 눈덩이가 커지는 한계(반지름 px). 캐릭터 얼굴을 너무 가리지 않게
-const GROW = .66;      // 쓸어 담은 눈 중 눈덩이가 되는 비율
+const BIG = 31;        // 눈덩이가 커지는 한계(반지름 px). 캐릭터 얼굴을 너무 가리지 않게
+const GROW = 1.2;      // 눈을 쓸어 담을 때 눈덩이가 커지는 정도
 const REFILL = 1.1;    // 걷힌 자리에 눈이 다시 쌓이는 속도(px/초)
 const TALL = 3;        // 이보다 높이 쌓으면 무너진다
-const MOST = 8;        // 한 곳에 둘 수 있는 눈덩이와 눈사람 수
+const MOST = 6;        // 한 곳에 둘 수 있는 눈덩이와 눈사람 수
+const MOOD = 2000;     // 바뀐 표정이 남아 있는 시간(ms)
+const DIZZY = 8;       // 이만큼 연달아 누르면 어질어질해진다
 
 const LIFT = 34;       // 이만큼(px) 위로 끌어야 눈덩이가 들린다. 엄지로 굴리면 손이 조금씩 오르내린다
 
-const UP = 190, SIDE = 16, DOWN = 14;   // 요소 바깥으로 그리는 여백
+const TAP = 8;         // 누른 채 이만큼(px) 움직이기 전까지는 끄는 것이 아니라 톡 누른 것으로 본다
+
+const UP = 250, SIDE = 16, DOWN = 14;   // 요소 바깥으로 그리는 여백
 const GROUND = -2, THIN = 2.2, LINE = 2, INK = '#1d1a1a';
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -45,15 +49,59 @@ function drawBall(g, x, y, b) {
   g.closePath(); g.fillStyle = shade(g, x, y, b.r); g.fill();
   g.strokeStyle = INK; g.lineWidth = LINE; g.lineJoin = 'round'; g.stroke();
 }
-// look: -1이면 왼쪽, 1이면 오른쪽을 본다
-function drawHead(g, x, y, r, look) {
-  g.save(); g.translate(x, y); g.scale(-r * (Math.abs(look) < .15 ? .15 : look), r); g.lineCap = g.lineJoin = 'round';
-  const line = (p, w, c) => { g.lineWidth = w; g.strokeStyle = c; g.stroke(p); };
-  g.fillStyle = shade(g, 0, 0, 1.1); g.fill(HEAD); line(HEAD, LINE / r, INK);
-  line(BROWS, .085, INK); line(CHEEKS, .055, '#d07a66'); line(MOUTH, .075, INK);
-  for (const [ex, ey] of [[-.38, 0], [.28, .02]]) {
-    dot(g, ex, ey, .2, INK); dot(g, ex + .035, ey - .065, .085, '#fff'); dot(g, ex - .06, ey + .09, .035, '#fff');
+// 표정. brows 눈썹, eyes 눈을 대신하는 선(one이면 오른쪽 눈만), each 눈마다 그리는 그림, big 눈 크기, mouth 입, open 벌린 입 색, blush 볼, extra 덧그림
+const P = d => new Path2D(d);
+const EYES = [[-.38, 0], [.28, .02]];
+const HEART = P('M0 .24C-.34 .02-.28-.24-.11-.23Q-.02-.22 0-.1Q.02-.22 .11-.23C.28-.24 .34 .02 0 .24Z');
+const STAR = P('M0-.29L.08-.11L.28-.09L.12 .04L.17 .23L0 .13L-.17 .23L-.12 .04L-.28-.09L-.08-.11Z');
+const SWIRL = (() => { const p = new Path2D(); for (let t = 0; t <= 1; t += .025) p.lineTo(Math.cos(t * 13) * t * .24, Math.sin(t * 13) * t * .24); return p; })();
+const RAISED = P('M-.6-.46Q-.42-.6-.24-.5M.14-.48Q.34-.58 .52-.42'), GRIN = P('M-.4 .56Q-.08 .86 .28 .56');
+function shape(g, p, fill, width, c = INK) { if (fill) { g.fillStyle = fill; g.fill(p); } g.lineWidth = width; g.strokeStyle = c; g.stroke(p); }
+function sticker(g, x, y, k, ...how) { g.save(); g.translate(x, y); g.scale(k, k); shape(g, ...how); g.restore(); }
+const FACES = {
+  wow: { brows: P('M-.6-.5Q-.42-.68-.24-.56M.14-.54Q.34-.66 .54-.48'), big: 1.2, mouth: P('M.04 .7A.14 .17 0 1 1-.24 .7A.14 .17 0 1 1 .04 .7Z'), open: '#b8434a' },
+  squeeze: { brows: P('M-.6-.44L-.3-.38M.5-.4L.2-.36'), eyes: P('M-.54-.16L-.24 .02L-.54 .18M.46-.14L.14 .04L.46 .2'), mouth: P('M-.34 .6Q-.22 .76-.1 .62Q.02 .76 .16 .6'), blush: 1 },
+  love: { brows: RAISED, each: (g, x, y) => sticker(g, x, y, 1.12, HEART, '#e0394d', .045), mouth: GRIN, blush: 1 },
+  smile: { brows: RAISED, eyes: P('M-.56 .08Q-.38-.24-.2 .08M.1 .1Q.28-.22 .46 .1'), mouth: GRIN, blush: 1 },
+  tongue: { brows: P('M-.58-.5Q-.42-.62-.24-.52M.16-.36L.5-.42'), eyes: P('M.46-.14L.14 .04L.46 .2'), one: true, mouth: P('M-.42 .56Q-.06 .72 .3 .54'),
+    extra(g) { shape(g, P('M-.16 .64L-.14 .82Q-.04 .96 .08 .82L.1 .63Z'), '#ee7f8d', .06); shape(g, P('M-.03 .68L-.03 .8'), null, .035); } },
+  wink: { brows: RAISED, eyes: P('M.08 .06Q.28 .22 .48 .06'), one: true, mouth: GRIN, blush: 1, extra: g => sticker(g, 1.02, -.6, .85, HEART, '#e0394d', .05) },
+  star: { brows: RAISED, each: (g, x, y) => sticker(g, x, y, 1, STAR, '#ffc93c', .05), mouth: P('M-.38 .54Q-.08 .6 .26 .54Q.16 .86-.06 .86Q-.3 .84-.38 .54Z'), open: '#b8434a', blush: 1 },
+  cry: { brows: P('M-.6-.34L-.28-.5M.52-.32L.18-.48'), big: 1.12, mouth: P('M-.38 .68Q-.28 .54-.17 .66T.04 .66T.24 .66'),
+    extra(g) { shape(g, P('M-.5 .2q.13 .2 0 .3q-.13-.1 0-.3ZM.46 .22q.13 .2 0 .3q-.13-.1 0-.3Z'), '#7cc4ee', .045, '#3c86b4'); } },
+  mad: { brows: P('M-.6-.5L-.2-.2M.54-.48L.12-.18'), mouth: P('M-.4 .74Q-.06 .5 .28 .72'), blush: 2,
+    extra(g) { shape(g, P('M.5-.8Q.62-.78 .62-.92M.74-.92Q.74-.78 .88-.8M.88-.66Q.74-.66 .76-.54M.62-.54Q.62-.66 .5-.66'), null, .08, '#d3283c'); } },
+  shy: { brows: P('M-.58-.4Q-.42-.5-.26-.46M.16-.46Q.34-.48 .5-.36'), eyes: P('M-.54-.02Q-.38 .12-.2 .02M.1 .04Q.28 .14 .46 .02'), mouth: P('M-.2 .64Q-.1 .56 0 .64'), blush: 3 },
+  dizzy: { brows: P('M-.58-.38L-.24-.5M.5-.34L.16-.48'), each: (g, x, y) => sticker(g, x, y, 1, SWIRL, null, .06), mouth: P('M-.42 .66Q-.32 .54-.22 .66T-.02 .66T.18 .66T.34 .64') },
+};
+const USUAL = { brows: BROWS, mouth: MOUTH };   // 평소에는 째려본다
+const MOODS = Object.keys(FACES).filter(n => n !== 'dizzy');
+let deck = [];
+// 섞어 놓은 표정을 한 장씩 꺼낸다. 다 나올 때까지 겹치지 않고, 다시 섞을 때도 방금 나온 것은 바로 나오지 않는다
+function nextMood(now) {
+  if (!deck.length) {
+    for (const m of MOODS) deck.splice(Math.floor(Math.random() * (deck.length + 1)), 0, m);
+    if (deck[deck.length - 1] === now) deck.unshift(deck.pop());
   }
+  return deck.pop();
+}
+// look: -1이면 왼쪽, 1이면 오른쪽을 본다
+function drawHead(g, x, y, r, look, mood) {
+  const f = FACES[mood] || USUAL, k = f.big || 1;
+  g.save(); g.translate(x, y); g.scale(-r * (Math.abs(look) < .15 ? .15 : look), r); g.lineCap = g.lineJoin = 'round';
+  shape(g, HEAD, shade(g, 0, 0, 1.1), LINE / r);
+  if (f.blush) {
+    const b = f.blush === 3 ? 1.35 : 1; g.fillStyle = f.blush === 3 ? '#ef6f6ccc' : '#f4938a99';
+    for (const [cx, cy] of [[-.92, .1], [.82, .3]]) { g.beginPath(); g.ellipse(cx, cy, .2 * b, .13 * b, 0, 0, 6.3); g.fill(); }
+  }
+  if (f.blush !== 1) shape(g, CHEEKS, null, .055, f.blush ? '#b8434a' : '#d07a66');
+  shape(g, f.brows, null, .085); shape(g, f.mouth, f.open, .075);
+  EYES.forEach(([ex, ey], i) => {
+    if (f.each) f.each(g, ex, ey);
+    else if (!f.eyes || f.one && !i) { dot(g, ex, ey, .2 * k, INK); dot(g, ex + .035, ey - .065, .085 * k, '#fff'); dot(g, ex - .06, ey + .09, .035 * k, '#fff'); }
+  });
+  if (f.eyes) shape(g, f.eyes, null, .1);
+  if (f.extra) f.extra(g);
   dot(g, -.7, .47, .21, INK); dot(g, -.76, .4, .05, '#fff8');
   g.restore();
 }
@@ -87,7 +135,7 @@ function drawStack(g, s, y, now, colors) {
   drawArms(g, x, at[top - 1], balls[top - 1].r);
   if (top > 1) drawScarf(g, x, at[top - 1] - balls[top - 1].r * .62, balls[top - 1].r, colors);
   const k = calm ? 1 : pop(clamp((now - s.hit) / 320, .3, 1));
-  drawHead(g, x + balls[top].ox, at[top] + balls[top].oy, balls[top].r * k, s.look);
+  drawHead(g, x + balls[top].ox, at[top] + balls[top].oy, balls[top].r * k, s.look, s.mood);
   if (balls.length > TALL) put(TALL);
 }
 
@@ -118,12 +166,12 @@ const ball = r => ({ r, rot: Math.random() * 6, seed: seeds++, ox: 0, oy: 0 });
 function make(host) {
   const box = document.createElement('div'), canvas = document.createElement('canvas'), g = canvas.getContext('2d');
   box.className = 'snow'; box.hidden = true; box.setAttribute('aria-hidden', 'true'); box.append(canvas); host.append(box);
-  let on = false, shown = false, start = () => [], hint = false, w = 0, base = [], snow = [], step = 6;
-  let stacks = [], held = null, loose = [], bits = [], peeks = [], demo = null, colors = ['#cc2234', '#981525'];
+  let on = false, shown = false, start = () => [], hint = false, w = 0, size = 1, base = [], snow = [], step = 6;
+  let stacks = [], press = null, held = null, loose = [], bits = [], peeks = [], demo = null, colors = ['#cc2234', '#981525'];
   let made = 0, running = false, last = 0, slow = 0, hintTimer = 0, flying = false;
 
   const alive = () => on && shown;
-  const stack = (x, balls, look = -1) => ({ x, balls, look, want: look, hit: -1e9, fall: 0, gone: 0 });
+  const stack = (x, balls, look = -1) => ({ x, balls, look, want: look, hit: -1e9, fall: 0, gone: 0, mood: '', until: 0, taps: 0, poked: 0 });
   const topY = s => heights(s.balls, GROUND).next(0);
 
   const ground = () => { if (flying) { flying = false; air.hide(); } };   // 공중에 아무것도 없으면 캔버스를 숨긴다
@@ -135,6 +183,9 @@ function make(host) {
     if (!shown) { drop(); loose = []; ground(); return; }   // 화면이 넘어가면 들고 있거나 떨어지던 눈도 치운다
     if (wide === w) return wake();
     w = wide;
+    // 폰이 좁거나 편지 위 공간이 낮으면 눈사람도 조금 작게. 3개를 쌓아도 화면 위로 잘리지 않게
+    let room = 0; for (let e = host; e; e = e.offsetParent) room += e.offsetTop;
+    size = clamp(Math.min(w / 340, room / 155), .8, 1);
     const n = Math.round(w / 6); step = w / n;
     base = Array.from({ length: n + 1 }, (_, i) => 11 + 2.2 * Math.sin(i / n * 17) + 1.5 * Math.sin(i / n * 41 + 1));
     snow = base.slice();
@@ -146,11 +197,11 @@ function make(host) {
     grips(); wake();
   }
   function fill() {
-    stacks = start(w).map(([x, rs, look]) => { const s = stack(x, rs.map(ball), look); s.balls[0].counted = true; return s; });   // 처음부터 있던 것은 만든 수에 넣지 않는다
+    stacks = start(w).map(([x, rs, look]) => { const s = stack(x, rs.map(r => ball(r * size)), look); s.balls[0].counted = true; return s; });   // 처음부터 있던 것은 만든 수에 넣지 않는다
     clearTimeout(hintTimer);
     // 굴릴 수 있다는 것을 알리려고 작은 눈덩이가 혼자 조금 굴러간다
     if (hint) {
-      const b = ball(6), s = stack(w * .08, [b]); stacks.push(s);
+      const b = ball(8), s = stack(w * .08, [b]); stacks.push(s);
       if (!calm) hintTimer = setTimeout(() => { if (alive() && !held && stacks.includes(s)) { stacks.splice(stacks.indexOf(s), 1); demo = { ...s, y: GROUND, to: w * .19 }; grips(); wake(); } }, 1500);
     }
   }
@@ -163,7 +214,7 @@ function make(host) {
   /* ----- 잡는 자리 -----
      캔버스는 터치를 받지 않는다. 눈과 눈사람 위에만 손잡이를 놓아서 다른 곳은 평소처럼 스크롤된다. */
   function grips() {
-    if (held) return;   // 끄는 중에 손잡이를 없애면 아이폰에서 터치가 끊긴다. 놓을 때 다시 부른다
+    if (held || press) return;   // 누르고 있거나 끄는 중에 손잡이를 없애면 아이폰에서 터치가 끊긴다. 놓을 때 다시 부른다
     const spot = (x, y, gw, gh) => { const i = document.createElement('i'); i.style.cssText = `left:${x + SIDE}px;top:${y + UP}px;width:${gw}px;height:${gh}px`; return i; };
     box.querySelectorAll('i').forEach(i => i.remove());
     if (!alive()) return;
@@ -174,15 +225,31 @@ function make(host) {
   /* ----- 끌기 ----- */
   const place = e => { const r = host.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   function grab(e) {
-    if (held || holder || !alive() || e.button) return;
-    const p = place(e), reach = e.pointerType === 'mouse' ? 3 : 12;
+    if (!alive() || e.button) return;
+    const p = place(e), reach = e.pointerType === 'mouse' ? 5 : 12;
+    if (press) { const f = find(p, reach); if (f && isMan(f.s.balls)) poke(f.s); return; }   // 두 손가락으로 번갈아 눌러도 센다
+    if (held || holder) return;
     if (demo) { stacks.push(stack(demo.x, demo.balls)); demo = null; }
-    let from = null, lift = 0;
+    const from = find(p, reach);
+    if (from && isMan(from.s.balls)) { press = { id: e.pointerId, from, p, mouse: e.pointerType === 'mouse' }; poke(from.s); }
+    else if (!pick(from, p, e)) return;
+    holder = api; box.classList.add('hold');
+    try { box.setPointerCapture(e.pointerId); } catch { /* 이미 뗀 손가락 */ }
+    wake();
+  }
+  // 누른 자리에 있는 눈덩이. 눈사람 머리는 귀까지 친다
+  function find(p, reach) {
+    let from = null;
     for (const s of stacks) {
       if (s.fall) continue;
       const { at } = heights(s.balls, GROUND);
-      s.balls.forEach((b, i) => { const d = Math.hypot(p.x - s.x, p.y - at[i]) - b.r; if (d < reach && (!from || d < from.d)) from = { s, i, d }; });
+      s.balls.forEach((b, i) => { const y = p.y - at[i], ear = i && i === s.balls.length - 1 && y < 0 ? .7 : 1, d = Math.hypot(p.x - s.x, y * ear) - b.r; if (d < reach && (!from || d < from.d)) from = { s, i, d }; });
     }
+    return from;
+  }
+  // 눈사람이나 눈덩이를 들거나, 아무것도 없는 눈에서는 새로 뭉치기 시작한다
+  function pick(from, p, e) {
+    let lift = 0;
     if (from) {
       const { s, i } = from, top = s.balls.length - 1;
       if (top && i === top) {   // 맨 위를 잡으면 그것만, 아래를 잡으면 통째로 든다
@@ -192,14 +259,24 @@ function make(host) {
       lift = held.y - p.y;
     } else if (p.x > -4 && p.x < w + 4) {
       held = { ...stack(clamp(p.x, 2, w - 2), [ball(4)]), y: GROUND }; lift = GROUND - p.y;
-    } else return;
+    } else return false;
     held.id = e.pointerId; held.lift = lift; held.tx = p.x; held.ty = held.y; held.dx = held.x - p.x; held.vx = held.vy = 0; held.at = e.timeStamp; held.px = p.x; held.py = p.y;
     held.down = held.y === GROUND; held.high = e.pointerType === 'mouse' ? LIFT * .6 : LIFT;
-    holder = api; box.classList.add('hold');
-    try { box.setPointerCapture(e.pointerId); } catch { /* 이미 뗀 손가락 */ }
+    return true;
+  }
+  function poke(s) {
+    const now = performance.now(); s.hit = now;
+    if (s.mood === 'dizzy' && now < s.until) return;   // 어지러운 동안에는 흔들리기만 한다
+    s.taps = now - s.poked < 450 ? s.taps + 1 : 1; s.poked = now; s.until = now + MOOD;
+    if (s.taps < DIZZY) s.mood = nextMood(s.mood); else { s.mood = 'dizzy'; s.taps = 0; }
     wake();
   }
   function move(e) {
+    if (press && e.pointerId === press.id) {
+      const p = place(e), { from, p: p0, mouse } = press; if (Math.hypot(p.x - p0.x, p.y - p0.y) < (mouse ? TAP / 2 : TAP)) return;
+      press = null;
+      if (stacks.includes(from.s) && !from.s.fall && from.i < from.s.balls.length) pick(from, p0, e); else return release();
+    }
     if (!held || e.pointerId !== held.id) return;
     const p = place(e), dt = Math.max(e.timeStamp - held.at, 1) / 1000, k = Math.min(1, dt * 20);
     held.vx += ((p.x - held.px) / dt - held.vx) * k; held.vy += ((p.y - held.py) / dt - held.vy) * k;
@@ -210,13 +287,14 @@ function make(host) {
   // 끄는 눈덩이가 x에 있을 때 눈 위를 구르는 중인지. 아니면 들려 있거나 편지 옆으로 나간 것
   const rolling = (h, x) => { const r = h.balls[0].r * .4; return h.ty > GROUND - (h.down ? h.high : 14) && x > -r && x < w + r; };
   function release(e) {
+    if (press && (!e || e.pointerId === press.id) || !e && holder === api && !held) { press = null; holder = null; box.classList.remove('hold'); grips(); return; }
     if (!held || e && e.pointerId !== held.id) return;
     const h = held, still = !e || e.timeStamp - h.at > 90; held = null; holder = null; box.classList.remove('hold');
     // 느린 폰에서는 눈덩이가 손가락보다 늦게 따라온다. 놓는 순간에는 손가락 자리에 맞춘다
     const x = h.tx + h.dx; h.down = rolling(h, x);
     if (!h.down) h.y = h.ty; else if (h.balls.length === 1) sweep(h.balls[0], h.x, x);
     h.x = x;
-    if (h.balls.length === 1 && h.balls[0].r < 7 && h.down) { puff(h.x, GROUND - 4, 5, 14); }   // 톡 건드리기만 한 눈은 도로 부서진다
+    if (h.balls.length === 1 && h.balls[0].r < 9 && h.down) { puff(h.x, GROUND - 4, 5, 14); }   // 톡 건드리기만 한 눈은 도로 부서진다
     else if (h.down) land(h);
     else {
       const gentle = still || Math.hypot(h.vx, h.vy) < 260;   // 살짝 놓으면 그대로 떨어지고, 휙 놓으면 날아간다
@@ -224,7 +302,7 @@ function make(host) {
     }
     grips(); wake();
   }
-  const drop = () => { if (held) release(); };
+  const drop = () => { if (held || press) release(); };
 
   /* ----- 눈덩이가 놓인 다음 ----- */
   function land(o) {
@@ -235,7 +313,7 @@ function make(host) {
       if (Math.abs(d) < need) { const side = d < 0 ? -1 : 1, a = s.x + side * need, b = s.x - side * need; x = a > r * .5 && a < w - r * .5 ? a : clamp(b, r * .5, w - r * .5); }
     }
     for (const b of o.balls) b.ox += o.x - x;
-    const s = { ...stack(x, o.balls, o.look), want: o.want, hit: performance.now() };
+    const s = { ...o, x, y: 0, hit: performance.now() };
     if (o.vy) puff(x, GROUND - 3, 6, 20);
     stacks.push(s);
     if (stacks.length > MOST) { const i = stacks.findIndex(q => !isMan(q.balls)), gone = stacks.splice(Math.max(i, 0), 1)[0]; puff(gone.x, GROUND - 8, 8, 22); }
@@ -256,7 +334,7 @@ function make(host) {
   function sweep(b, a, z) {
     const lo = clamp(Math.floor(Math.min(a, z) / step), 0, snow.length - 1), hi = clamp(Math.ceil(Math.max(a, z) / step), 0, snow.length - 1); let got = 0;
     for (let i = lo; i <= hi; i++) if (snow[i] > THIN) { got += (snow[i] - THIN) * step; snow[i] = THIN; }
-    b.r = Math.min(BIG, Math.sqrt(b.r * b.r + got * GROW / Math.PI)); b.rot += (z - a) / b.r;
+    b.r = Math.min(Math.max(b.r, BIG * size), Math.sqrt(b.r * b.r + got * GROW / Math.PI)); b.rot += (z - a) / b.r;
   }
 
   /* ----- 움직임 ----- */
@@ -287,8 +365,8 @@ function make(host) {
       s.look = Math.abs(s.want - s.look) < .05 ? s.want : s.look + (s.want - s.look) * (1 - Math.exp(-16 * dt));
       if (s.fall && now > s.fall) {   // 무너져서 눈더미가 된다
         const was = s.gone; s.gone = Math.min(1, (now - s.fall) / 520);
-        const add = 50 * (smooth(s.gone) - smooth(was));
-        for (let i = 0; i < snow.length; i++) { const m = (i * step - s.x) / 46; snow[i] += add * Math.exp(-m * m * m * m); }
+        const add = 62 * size * (smooth(s.gone) - smooth(was));
+        for (let i = 0; i < snow.length; i++) { const m = (i * step - s.x) / (58 * size); snow[i] += add * Math.exp(-m * m * m * m); }
         if (!was) { puff(s.x, -24, 14, 46); puff(s.x, -10, 10, 60); }
         if (s.gone === 1) peeks.push({ x: s.x, r: s.balls[TALL - 1].r, look: s.look, from: now + 420, to: now + 5200 });
       }
@@ -321,13 +399,14 @@ function make(host) {
   }
   function draw(now) {
     g.clearRect(-SIDE, -UP, w + SIDE * 2, UP + DOWN);
+    for (const s of stacks) if (s.mood && now >= s.until) s.mood = '';
     for (const p of peeks) {   // 눈더미에서 빼꼼
       const k = calm ? 1 : pop(clamp((now - p.from) / 380, 0, 1)) * clamp((p.to - now) / 260, 0, 1);
-      if (now > p.from) drawHead(g, p.x, -depth(p.x) - 8 + (1 - k) * 34, p.r, p.look);
+      if (now > p.from) drawHead(g, p.x, -depth(p.x) - 8 + (1 - k) * 44, p.r, p.look);
     }
     const falling = s => {
       const k = smooth(s.gone), shake = calm ? 0 : Math.sin(now / 14) * 1.8;
-      g.save(); g.beginPath(); g.rect(-SIDE, -UP, w + SIDE * 2, UP + 4); g.clip(); g.translate(shake, k * 70);
+      g.save(); g.beginPath(); g.rect(-SIDE, -UP, w + SIDE * 2, UP + 4); g.clip(); g.translate(shake, k * 95 * size);
       drawStack(g, s, GROUND, now, colors); g.restore();
     };
     for (const s of stacks) if (s.gone) falling(s);
@@ -362,14 +441,15 @@ function make(host) {
     for (let left = dt; left > 0 && alive(); left -= .03) tick(now, Math.min(left, .03));   // 느린 폰에서 화면이 띄엄띄엄 그려져도 제 속도로 떨어지게 잘게 나눠 계산한다
     const busy = settle(dt); draw(now);
     if (lively(now)) { running = true; requestAnimationFrame(frame); }
-    else if (busy || peeks.length) slow = setTimeout(idle, 100);
+    else if (busy || waiting()) slow = setTimeout(idle, 100);
   }
+  const waiting = () => peeks.length || stacks.some(s => s.mood);   // 곧 바뀔 모습이 남아 있으면 계속 살핀다
   function idle() {
     if (running || !alive()) return;
     if (document.hidden) { slow = setTimeout(idle, 1000); return; }
     const now = performance.now(); peeks = peeks.filter(p => now < p.to && depth(p.x) > 24);
     const busy = settle(.1); draw(now);
-    if (lively(now)) wake(); else if (busy || peeks.length) slow = setTimeout(idle, 100);
+    if (lively(now)) wake(); else if (busy || waiting()) slow = setTimeout(idle, 100);
   }
 
   // 눈사람은 마우스나 손가락 쪽을 쳐다본다
