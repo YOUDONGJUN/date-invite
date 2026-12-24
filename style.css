@@ -99,6 +99,14 @@ body[data-theme=autumn] .peek img { width: 204px; }
 .letter dt { flex: 0 0 48px; color: var(--soft); }
 .letter dd { margin: 0; }
 
+/* ---------- 편지 위의 눈 (snow.js) ---------- */
+.snow { position: absolute; pointer-events: none; }
+.snow canvas { display: block; width: 100%; height: 100%; }
+/* 눈과 눈사람을 잡는 손잡이. 여기를 끌 때만 화면이 스크롤되지 않는다 */
+.snow i { position: absolute; pointer-events: auto; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.snow.hold, .snow.hold i { cursor: grabbing; }
+#air { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; }
+
 /* ---------- 1. 만드는 화면 ---------- */
 #maker {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px); gap: 32px clamp(28px, 5vw, 80px);
@@ -147,6 +155,9 @@ legend { padding: 0; margin-bottom: 8px; font-size: 20px; }
 #sealed h1 { transition: opacity .15s; }
 .hi { transition: transform .22s ease-in; }
 .open .hi { transform: translateY(95px); }   /* 열면 봉투 뒤로 쏙 */
+.santa #open svg { margin-top: 4px; width: min(400px, 84vw, max(240px, (100vh - 250px) * .83)); }   /* 산타가 커서, 낮은 창에서는 줄인다 */
+.santa .hi { transition-duration: .3s; }
+.santa.open .hi { transform: translateY(190px); }
 .seal { transition: opacity .15s; }
 .slip { transition: transform .5s .3s ease-out; }
 .open .flap { transform: scaleY(0); }
@@ -184,7 +195,7 @@ legend { padding: 0; margin-bottom: 8px; font-size: 20px; }
   border: 9px solid #fff; border-radius: 18px; box-shadow: 0 8px 0 #00000026; animation: hooray .5s cubic-bezier(.3, 0, .5, 1) infinite alternate;
 }
 @keyframes hooray { from { transform: translateY(6px) rotate(-3deg); } to { transform: translateY(-14px) rotate(3deg); } }
-.ticket { display: grid; gap: 2px; width: min(400px, 100%); padding: 16px 22px; border-radius: 14px; background: var(--paper); border: 3px dashed var(--main); }
+.ticket { position: relative; display: grid; gap: 2px; width: min(400px, 100%); padding: 16px 22px; border-radius: 14px; background: var(--paper); border: 3px dashed var(--main); }
 .ticket strong { font-size: 23px; line-height: 1.3; color: var(--main); }
 .answer-box { display: grid; gap: 4px; width: min(400px, 100%); margin-top: 6px; padding: 12px 16px 16px; border-radius: 14px; background: #fff; text-align: left; font-size: 15px; color: var(--soft); }
 .answer-box input { width: 100%; min-height: 46px; padding: 9px 13px; border: 2px solid var(--line); border-radius: 12px; font: 17px/1.5 "Gowun Dodum", "Malgun Gothic", sans-serif; color: var(--ink); background: #fff; }
@@ -203,11 +214,17 @@ legend { padding: 0; margin-bottom: 8px; font-size: 20px; }
 }
 @media (max-width: 480px) {
   #chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* "크리스마스이브"가 두 줄로 쪼개지지 않게 */
+  .snowy .peek { justify-content: flex-start; padding: 0 74px 0 2px; gap: 2px; }   /* 오른쪽에 눈사람 자리 */
+  .letter.snowy .peek { top: calc(-1 * var(--rise) + max(0px, 118px - (100vw - 114px) * .45)); }   /* 폰이 좁아 캐릭터가 작아지면 그만큼 내린다 */
+  .snowy .peek img { width: 138px; }
 }
 @media (max-width: 400px) {
   #form { padding: 20px 16px; }
   fieldset .two { grid-template-columns: minmax(0, 1fr); }
   .paper { padding: 20px 18px 16px; }
+}
+@media (max-width: 345px) {
+  .stamp { width: 56px; height: 56px; }   /* 우표가 제목을 가리지 않게 */
 }
 /* 낮은 화면에서도 답장 버튼이 바로 보이게 사진을 줄인다 */
 @media (max-height: 780px) {

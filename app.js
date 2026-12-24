@@ -45,14 +45,20 @@ function themeOf(date) {
   return ['winter', 'winter', 'love', 'love', 'love', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'][md.slice(0, 2) - 1];
 }
 /* 날짜 분위기별 그림 (characters 폴더의 파일 이름)
-   peek: 편지 위로 얼굴 내미는 캐릭터, sign: 보내는 사람 옆, photo: 우표와 "예" 화면 */
+   peek: 편지 위로 얼굴 내미는 캐릭터, sign: 보내는 사람 옆, photo: 우표와 "예" 화면
+   snow: 눈이 쌓이는 날짜, santa: 봉투 위와 카톡 카드에 산타 팍스 */
 const LOOKS = {
-  xmas:   { peek: ['pax', 'yeobu-hood'], sign: 'pax-heart', photo: 'photo-winter' },
-  winter: { peek: ['pax', 'yeobu-hood'], sign: 'pax-heart', photo: 'photo-winter' },
+  xmas:   { peek: ['pax', 'yeobu-hood'], sign: 'pax-heart', photo: 'photo-xmas', snow: true, santa: true },
+  winter: { peek: ['pax', 'yeobu-hood'], sign: 'pax-heart', photo: 'photo-winter', snow: true },
   love:   { peek: ['pax-heart', 'yeobu'], sign: 'pax', photo: 'photo-love' },
   summer: { peek: ['pair-summer'], sign: 'pax-heart', photo: 'photo-summer' },
   autumn: { peek: ['pair-autumn'], sign: 'pax-heart', photo: 'photo-autumn' },
 };
+// 다른 겨울 날짜 신청장도 12월 24~25일에 열면 크리스마스 그림이 나온다
+function lookOf(date) {
+  const t = themeOf(date);
+  return t === 'winter' && themeOf(iso(today())) === 'xmas' ? LOOKS.xmas : LOOKS[t];
+}
 const png = n => `characters/${n}.png`, jpg = n => `characters/${n}.jpg`;
 
 /* ================= 링크 <-> 신청장 =================
@@ -79,21 +85,25 @@ function makeLetter(host) {
   const f = {};
   host.querySelectorAll('[data-f]').forEach(e => { f[e.dataset.f] = e; });
   const placeRow = host.querySelector('[data-row=place]'), fromRow = host.querySelector('.from'), peek = host.querySelector('.peek');
-  let theme = '';
-  return v => {
-    const t = themeOf(v.date), look = LOOKS[t];
-    if (t !== theme) {
-      theme = t;
+  const snow = Snow.make(host.querySelector('.paper'));
+  let last = null;
+  function draw(v) {
+    const look = lookOf(v.date);
+    if (look !== last) {
+      last = look;
       peek.replaceChildren(...look.peek.map(n => Object.assign(new Image(), { src: png(n), alt: '' })));
       f.sign.src = png(look.sign); f.stamp.src = jpg(look.photo);
+      host.querySelector('.letter').classList.toggle('snowy', !!look.snow);
     }
+    snow.set(!!look.snow, w => [[w - 36, [23, 19], -1]], true);
     f.to.textContent = v.to || '너';
     f.ask.textContent = `${dayName(v.date)}에 나랑 데이트할래?`;
     f.msg.textContent = v.msg;
     f.when.textContent = whenText(v);
     f.place.textContent = v.place; placeRow.hidden = !v.place;
     f.from.textContent = v.from; fromRow.hidden = !v.from;
-  };
+  }
+  return { draw, snow };
 }
 
 /* ================= 눈 / 하트 / 꽃 / 낙엽 / 색종이 ================= */
@@ -293,6 +303,7 @@ const runaway = (() => {
   }
   function see(e) {
     if (!on) return;
+    if (Snow.busy) { mouse = null; return; }   // 눈을 굴리는 동안은 겁먹지 않고, 도망간 횟수도 세지 않는다
     const down = e.type === 'pointerdown';
     if (e.target === yes && (down || e.pointerType !== 'mouse')) return;   // "예"를 누르는 손가락에는 겁먹지 않는다
     mouse = { x: e.clientX, y: e.clientY };
@@ -357,11 +368,15 @@ function show(id) {
 }
 
 let invite = null, openTimer;
-const drawLetter = makeLetter($('letter'));
+const letter = makeLetter($('letter')), ticketSnow = Snow.make($('party').querySelector('.ticket'));
 
 function showInvite(v) {
   invite = v; clearTimeout(openTimer); runaway.stop();
-  setTheme(v.date); drawLetter(v);
+  setTheme(v.date); letter.draw(v); letter.snow.reset(); ticketSnow.set(false);
+  const santa = !!lookOf(v.date).santa, hi = $('open').querySelector('.hi');
+  $('sealed').classList.toggle('santa', santa);
+  $('open').querySelector('svg').setAttribute('viewBox', santa ? '0 -180 340 410' : '0 -120 340 350');
+  for (const [k, n] of Object.entries(santa ? { href: png('pax-santa'), x: 74, y: -178, width: 178, height: 187.7 } : { href: png('pax'), x: 108, y: -84, width: 124, height: 112.5 })) hi.setAttribute(k, n);
   $('env-to').textContent = v.to || '너';
   $('sealed').classList.remove('open'); $('sealed').hidden = false; $('opened').hidden = true;
   $('replied').textContent = $('answer').value = '';
@@ -377,12 +392,14 @@ $('open').addEventListener('click', () => {
 $('yes').addEventListener('click', () => {
   const v = invite, n = runaway.dodges, days = Math.round((parseDate(v.date) - today()) / 864e5);
   runaway.stop();
-  $('photo').src = jpg(LOOKS[themeOf(v.date)].photo);
+  const look = lookOf(v.date);
+  $('photo').src = jpg(look.photo);
   $('dday').textContent = days > 0 ? `D-${days}` : '오늘'; $('dday').hidden = days < 0;
   $('meet').textContent = `${dayName(v.date)}에 만나`;
   $('t-when').textContent = whenText(v); $('t-place').textContent = v.place;
   $('dodged').hidden = !n; $('dodged').querySelector('span').textContent = `참고로 "아니요"는 ${n}번 도망갔어요`;
-  show('party'); $('party').querySelector('h1').focus({ preventScroll: true });
+  show('party'); ticketSnow.set(!!look.snow, w => [[w > 380 ? 34 : 42, [24, 20], 1], [w - (w > 380 ? 34 : 42), [24, 20, 17.5], -1]]);
+  $('party').querySelector('h1').focus({ preventScroll: true });
   const W = innerWidth, H = innerHeight;
   fx.burst(W / 2, H * .5, 110, 900);
   for (let i = 1; i <= 6; i++) setTimeout(() => { if (!$('party').hidden) fx.burst(rand(W * .1, W * .9), rand(H * .2, H * .55), 45, 620); }, i * 650);
@@ -390,8 +407,8 @@ $('yes').addEventListener('click', () => {
 });
 // 카톡 글자 카드는 200자까지라 답장 칸은 80자로 제한한다 (index.html의 maxlength)
 function replyText() {
-  const v = invite, n = runaway.dodges;
-  const info = [whenText(v), v.place, n && `"아니요"는 ${n}번 도망갔어요`].filter(Boolean).join('\n');
+  const v = invite, n = runaway.dodges, men = letter.snow.made + ticketSnow.made;
+  const info = [whenText(v), v.place, n && `"아니요"는 ${n}번 도망갔어요`, men && `눈사람은 ${men}개 만들었어요`].filter(Boolean).join('\n');
   return `${$('answer').value.trim() || `좋아, ${dayName(v.date)}에 만나.`}\n\n${info}`;
 }
 async function copyReply() {
@@ -411,7 +428,7 @@ $('reply').addEventListener('click', async () => {
 $('reply-copy').addEventListener('click', copyReply);
 
 /* ----- 만드는 화면 ----- */
-const drawPreview = makeLetter($('preview'));
+const preview = makeLetter($('preview'));
 const FIELDS = ['to', 'from', 'date', 'time', 'place', 'msg'];
 const weekend = [6, 0].map(w => { const d = today(); d.setDate(d.getDate() + ((w - d.getDay() + 7) % 7 || 7)); return iso(d); });
 const chip = (d, name) => `<button type="button" data-d="${d}">${name}<small>${+d.slice(5, 7)}.${+d.slice(8)} (${DAYS[parseDate(d).getDay()]})</small></button>`;
@@ -426,7 +443,7 @@ function refresh() {
   const v = {}; for (const k of FIELDS) v[k] = $(k).value.trim();
   $('copied').textContent = '';
   if (!parseDate(v.date)) return;   // 날짜를 입력하는 중
-  setTheme(v.date); drawPreview(v);
+  setTheme(v.date); preview.draw(v);
   for (const b of $('chips').children) b.setAttribute('aria-pressed', b.dataset.d === v.date);
   const url = $('link').value = $('try').href = `${location.href.split('#')[0]}#i=${encode(v)}`;
   $('sms').href = smsUrl(`${v.to || '너'}에게 편지가 왔어요. 눌러서 열어보세요.\n${url}`);
@@ -444,9 +461,10 @@ $('kakao').addEventListener('click', () => {
   if (!$('form').reportValidity()) return;
   refresh();
   const url = $('link').value, link = cardLink(url), title = `${$('to').value.trim() || '너'}에게 편지가 왔어요`, description = '봉투를 눌러 열어보세요.';
+  const pic = lookOf($('date').value).santa ? 'preview-xmas' : 'preview';
   // 카카오는 카드 전체 크기를 제한하고 그림 카드에는 링크가 15번 들어간다. 링크가 484자를 넘으면 실패해서, 길면 글자 카드로 보낸다
   const sent = kakao(url.length <= 450
-    ? { objectType: 'feed', content: { title, description, imageUrl: new URL(jpg('preview'), location.href).href, imageWidth: 1200, imageHeight: 630, link }, buttonTitle: '편지 열기' }
+    ? { objectType: 'feed', content: { title, description, imageUrl: new URL(jpg(pic), location.href).href, imageWidth: 1200, imageHeight: 630, link }, buttonTitle: '편지 열기' }
     : { objectType: 'text', text: `${title}\n${description}`, link, buttonTitle: '편지 열기' });
   if (sent) $('copied').textContent = '카톡에서 보낼 사람을 골라주세요. 창이 안 뜨면 링크 복사하기를 눌러주세요.';
   else copyLink(isLocal ? '카톡 보내기는 인터넷에 올린 주소에서만 돼요. ' : '카톡을 열 수 없어요. ');
